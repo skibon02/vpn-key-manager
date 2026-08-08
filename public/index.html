@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VPN Key Manager</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    background: #0d1117; color: #c9d1d9; line-height: 1.5;
+    min-height: 100vh;
+  }
+  .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+  h1 { font-size: 1.5rem; margin-bottom: 8px; color: #58a6ff; }
+  h2 { font-size: 1.1rem; margin: 24px 0 12px; color: #8b949e; border-bottom: 1px solid #21262d; padding-bottom: 6px; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 0; margin-bottom: 20px; border-bottom: 2px solid #21262d; }
+  .tab-btn {
+    padding: 10px 20px; background: none; border: none; color: #8b949e;
+    cursor: pointer; font-size: 0.95rem; border-bottom: 2px solid transparent;
+    margin-bottom: -2px; transition: color 0.15s, border-color 0.15s;
+  }
+  .tab-btn:hover { color: #c9d1d9; }
+  .tab-btn.active { color: #58a6ff; border-bottom-color: #58a6ff; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Cards */
+  .card { background: #161b22; border: 1px solid #21262d; border-radius: 6px; padding: 16px; margin-bottom: 12px; }
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .card-title { font-weight: 600; color: #e6edf3; }
+  .badge {
+    font-size: 0.75rem; padding: 2px 8px; border-radius: 12px;
+    background: #1f6feb22; color: #58a6ff; border: 1px solid #1f6feb44;
+  }
+  .badge.green { background: #23863622; color: #3fb950; border-color: #23863644; }
+  .badge.yellow { background: #9e6a0322; color: #d2991d; border-color: #9e6a0344; }
+
+  /* Textareas & inputs */
+  textarea, input[type="text"] {
+    width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d;
+    border-radius: 6px; padding: 10px; font-family: monospace; font-size: 0.85rem;
+    resize: vertical;
+  }
+  textarea:focus, input:focus { outline: none; border-color: #58a6ff; }
+  textarea { min-height: 120px; }
+  textarea.large { min-height: 400px; }
+
+  /* Buttons */
+  .btn {
+    padding: 8px 16px; border: 1px solid #30363d; border-radius: 6px;
+    background: #21262d; color: #c9d1d9; cursor: pointer; font-size: 0.85rem;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: #30363d; }
+  .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .btn.primary:hover { background: #388bfd; }
+  .btn.danger { background: #da363322; border-color: #da3633; color: #f85149; }
+  .btn.danger:hover { background: #da363344; }
+  .btn.small { padding: 4px 10px; font-size: 0.75rem; }
+  .btn-group { display: flex; gap: 8px; margin-top: 12px; }
+
+  /* Status */
+  .error { color: #f85149; background: #da363322; border: 1px solid #da363344; padding: 10px; border-radius: 6px; margin: 8px 0; }
+  .success { color: #3fb950; background: #23863622; border: 1px solid #23863644; padding: 10px; border-radius: 6px; margin: 8px 0; }
+  .info { color: #8b949e; font-size: 0.85rem; margin: 8px 0; }
+
+  /* Key display */
+  .key-display {
+    background: #0d1117; border: 1px solid #30363d; border-radius: 6px;
+    padding: 10px; font-family: monospace; font-size: 0.8rem;
+    word-break: break-all; max-height: 60px; overflow: hidden;
+    position: relative; cursor: pointer;
+  }
+  .key-display:hover { border-color: #58a6ff; }
+
+  /* JSON editor */
+  .json-editor { position: relative; }
+  .json-status {
+    position: absolute; top: 8px; right: 12px; font-size: 0.75rem;
+    padding: 2px 8px; border-radius: 4px;
+  }
+  .json-status.valid { color: #3fb950; }
+  .json-status.invalid { color: #f85149; }
+
+  /* Server list */
+  .server-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0; border-bottom: 1px solid #21262d;
+  }
+  .server-row:last-child { border-bottom: none; }
+  .server-info { flex: 1; }
+  .server-name { font-weight: 600; color: #e6edf3; }
+  .server-meta { font-size: 0.8rem; color: #8b949e; margin-top: 2px; }
+
+  /* Copy toast */
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; background: #238636;
+    color: #fff; padding: 10px 20px; border-radius: 6px; font-size: 0.85rem;
+    opacity: 0; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Loading */
+  .loading { color: #8b949e; font-style: italic; padding: 20px; text-align: center; }
+
+  /* Section */
+  .section { margin-bottom: 24px; }
+  label { display: block; font-size: 0.85rem; color: #8b949e; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>VPN Key Manager</h1>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="quick">Quick Edit</button>
+    <button class="tab-btn" data-tab="decode">Decode &amp; Edit</button>
+    <button class="tab-btn" data-tab="local">Local Servers</button>
+    <button class="tab-btn" data-tab="encode">Encode New</button>
+  </div>
+
+  <!-- Tab: Quick Edit (default) -->
+  <div class="tab-content active" id="tab-quick">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Quick Replace</span>
+        <span class="badge green">v4.8.21 compat</span>
+      </div>
+      <div class="section">
+        <label for="quick-key-input">Paste new vpn:// key</label>
+        <textarea id="quick-key-input" placeholder="vpn://..."></textarea>
+      </div>
+      <div class="section">
+        <label>Changes to apply</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+          <div>
+            <label for="quick-suffix" style="font-size:0.8rem">Add suffix to name</label>
+            <input type="text" id="quick-suffix" value=" (ru tunnel)" placeholder=" (ru tunnel)">
+          </div>
+          <div>
+            <label for="quick-ip" style="font-size:0.8rem">Replace IP</label>
+            <input type="text" id="quick-ip" value="155.212.168.136" placeholder="155.212.168.136">
+          </div>
+          <div>
+            <label for="quick-port" style="font-size:0.8rem">Replace port</label>
+            <input type="text" id="quick-port" value="322" placeholder="322">
+          </div>
+        </div>
+      </div>
+      <div class="btn-group">
+        <button class="btn primary" id="btn-quick-process">Process &amp; Generate Key</button>
+        <button class="btn" id="btn-quick-clear">Clear</button>
+      </div>
+      <div id="quick-result"></div>
+    </div>
+  </div>
+
+  <!-- Tab: Decode & Edit -->
+  <div class="tab-content" id="tab-decode">
+    <div class="section">
+      <label for="key-input">Paste vpn:// key or full server config JSON</label>
+      <textarea id="key-input" placeholder="vpn://... or paste JSON config..."></textarea>
+      <div class="btn-group">
+        <button class="btn primary" id="btn-decode">Decode</button>
+        <button class="btn" id="btn-clear-decode">Clear</button>
+      </div>
+    </div>
+    <div id="decode-result"></div>
+  </div>
+
+  <!-- Tab: Local Servers -->
+  <div class="tab-content" id="tab-local">
+    <div class="section">
+      <button class="btn primary" id="btn-load-local">Load Local Servers</button>
+      <span class="info" id="config-path-info"></span>
+    </div>
+    <div id="local-servers-list"></div>
+  </div>
+
+  <!-- Tab: Encode New -->
+  <div class="tab-content" id="tab-encode">
+    <div class="section">
+      <label for="encode-json">Paste server config JSON to encode</label>
+      <textarea id="encode-json" class="large" placeholder="Paste server JSON here..."></textarea>
+      <div class="btn-group">
+        <button class="btn primary" id="btn-encode">Encode to vpn://</button>
+        <button class="btn" id="btn-clear-encode">Clear</button>
+      </div>
+    </div>
+    <div id="encode-result"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+// ─── Tab switching ───────────────────────────────────────────────────
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+// ─── Quick Edit tab ──────────────────────────────────────────────────
+document.getElementById("btn-quick-process").addEventListener("click", async () => {
+  const input = document.getElementById("quick-key-input").value.trim();
+  const suffix = document.getElementById("quick-suffix").value;
+  const newIp = document.getElementById("quick-ip").value;
+  const newPort = document.getElementById("quick-port").value;
+  const resultDiv = document.getElementById("quick-result");
+
+  if (!input) { resultDiv.innerHTML = '<div class="error">Paste a vpn:// key</div>'; return; }
+  if (!newIp) { resultDiv.innerHTML = '<div class="error">Enter target IP</div>'; return; }
+
+  resultDiv.innerHTML = '<div class="loading">Processing...</div>';
+
+  try {
+    // Decode
+    let json;
+    if (input.startsWith("{")) {
+      json = JSON.parse(input);
+    } else {
+      const res = await api("POST", "/api/decode", { key: input });
+      if (res.error) { resultDiv.innerHTML = '<div class="error">' + escapeHtml(res.error) + '</div>'; return; }
+      json = res.json;
+    }
+
+    // Find old IP for reporting
+    const oldHost = json.hostName || "";
+    const oldPort = json.containers?.[0]?.awg?.port || "";
+
+    // Replace hostName at top level
+    json.hostName = newIp;
+
+    // Add suffix to description/name
+    const nameKey = json.name ? "name" : "description";
+    const oldName = json[nameKey] || "";
+    if (!oldName.endsWith(suffix)) {
+      json[nameKey] = oldName + suffix;
+    }
+
+    // Replace IP and port in all containers
+    if (json.containers) {
+      for (const container of json.containers) {
+        const protoKey = Object.keys(container).find(k => k !== "container");
+        if (!protoKey) continue;
+        const cfg = container[protoKey];
+
+        // Replace port at container level
+        if (newPort && cfg.port !== undefined) {
+          cfg.port = newPort;
+        }
+
+        // Replace IP inside last_config JSON
+        if (cfg.last_config) {
+          let lc = JSON.parse(cfg.last_config);
+          if (lc.hostName) lc.hostName = newIp;
+          if (newPort && lc.port !== undefined) lc.port = Number(newPort);
+
+          // Replace Endpoint in the config field
+          if (lc.config && oldHost) {
+            lc.config = lc.config.replace(new RegExp(oldHost.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ":\\d+", "g"), newIp + ":" + (newPort || oldPort));
+          }
+
+          cfg.last_config = JSON.stringify(lc, null, 2);
+        }
+      }
+    }
+
+    // Encode back
+    const res = await api("POST", "/api/encode", { json });
+    if (res.error) { resultDiv.innerHTML = '<div class="error">' + escapeHtml(res.error) + '</div>'; return; }
+
+    resultDiv.innerHTML = `
+      <div class="success" style="margin-top:12px">
+        <div style="margin-bottom:4px">Changes: ${escapeHtml(oldHost)} → ${escapeHtml(newIp)}${newPort ? ", port " + escapeHtml(oldPort) + " → " + escapeHtml(newPort) : ""}, name + "${escapeHtml(suffix)}"</div>
+        <div style="margin-bottom:8px;font-size:0.85rem;color:#8b949e">New name: ${escapeHtml(json.description || json.name || "")}</div>
+        <div class="key-display" onclick="copyText('${escapeHtml(res.key).replace(/'/g, "\\'")}')" title="Click to copy">
+          ${escapeHtml(res.key)}
+        </div>
+      </div>`;
+  } catch (e) {
+    resultDiv.innerHTML = '<div class="error">' + escapeHtml(e.message) + '</div>';
+  }
+});
+
+document.getElementById("btn-quick-clear").addEventListener("click", () => {
+  document.getElementById("quick-key-input").value = "";
+  document.getElementById("quick-result").innerHTML = "";
+});
+
+// ─── Toast ───────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+// ─── API helpers ─────────────────────────────────────────────────────
+async function api(method, path, body) {
+  const opts = { method, headers: { "Content-Type": "application/json" } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  return res.json();
+}
+
+// ─── Copy to clipboard ───────────────────────────────────────────────
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => showToast("Copied!"));
+}
+
+// ─── Decode tab ──────────────────────────────────────────────────────
+document.getElementById("btn-decode").addEventListener("click", async () => {
+  const input = document.getElementById("key-input").value.trim();
+  const resultDiv = document.getElementById("decode-result");
+  if (!input) { resultDiv.innerHTML = '<div class="error">Paste a vpn:// key or JSON config</div>'; return; }
+
+  // If it's JSON, parse and encode directly
+  if (input.startsWith("{")) {
+    try {
+      const json = JSON.parse(input);
+      const key = await api("POST", "/api/encode", { json });
+      if (key.error) { resultDiv.innerHTML = `<div class="error">${escapeHtml(key.error)}</div>`; return; }
+      resultDiv.innerHTML = renderDecoded({ type: "manual", json, reEncoded: key.key, configType: null, configTypeName: "Manual JSON" });
+      return;
+    } catch (e) {
+      resultDiv.innerHTML = `<div class="error">Invalid JSON: ${escapeHtml(e.message)}</div>`;
+      return;
+    }
+  }
+
+  // Otherwise decode as vpn://
+  try {
+    const result = await api("POST", "/api/decode", { key: input });
+    if (result.error) { resultDiv.innerHTML = `<div class="error">${escapeHtml(result.error)}</div>`; return; }
+    resultDiv.innerHTML = renderDecoded(result);
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="error">Request failed: ${escapeHtml(e.message)}</div>`;
+  }
+});
+
+document.getElementById("btn-clear-decode").addEventListener("click", () => {
+  document.getElementById("key-input").value = "";
+  document.getElementById("decode-result").innerHTML = "";
+});
+
+function renderDecoded(result) {
+  const jsonStr = JSON.stringify(result.json, null, 2);
+  const configTypeName = result.configTypeName || (result.type === "premium" ? "Premium/API" : "Self-Hosted");
+  const badgeClass = result.type === "premium" ? "" : "green";
+
+  return `
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Decoded Config</span>
+        <span class="badge ${badgeClass}">${escapeHtml(configTypeName)}</span>
+      </div>
+      <div class="json-editor">
+        <textarea id="edit-json" class="large">${escapeHtml(jsonStr)}</textarea>
+        <div class="json-status valid" id="json-status">Valid JSON</div>
+      </div>
+      <div class="btn-group">
+        <button class="btn primary" onclick="reEncode()">Re-encode to vpn://</button>
+        <button class="btn" onclick="copyText(document.getElementById('edit-json').value)">Copy JSON</button>
+      </div>
+      <div id="reencode-result"></div>
+    </div>
+    ${result.reEncoded ? `
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Current vpn:// Key</span>
+      </div>
+      <div class="key-display" onclick="copyText('${escapeHtml(result.reEncoded).replace(/'/g, "\\'")}')" title="Click to copy">
+        ${escapeHtml(result.reEncoded)}
+      </div>
+    </div>` : ""}
+  `;
+}
+
+// ─── Re-encode from editor ───────────────────────────────────────────
+async function reEncode() {
+  const textarea = document.getElementById("edit-json");
+  const statusEl = document.getElementById("json-status");
+  const resultDiv = document.getElementById("reencode-result");
+
+  let json;
+  try {
+    json = JSON.parse(textarea.value);
+    statusEl.textContent = "Valid JSON";
+    statusEl.className = "json-status valid";
+  } catch (e) {
+    statusEl.textContent = "Invalid JSON: " + e.message;
+    statusEl.className = "json-status invalid";
+    return;
+  }
+
+  const result = await api("POST", "/api/encode", { json });
+  if (result.error) {
+    resultDiv.innerHTML = `<div class="error">${escapeHtml(result.error)}</div>`;
+    return;
+  }
+
+  resultDiv.innerHTML = `
+    <div class="success" style="margin-top:12px">
+      <div style="margin-bottom:6px">Re-encoded successfully:</div>
+      <div class="key-display" onclick="copyText('${escapeHtml(result.key).replace(/'/g, "\\'")}')" title="Click to copy">
+        ${escapeHtml(result.key)}
+      </div>
+    </div>`;
+}
+
+// ─── Local servers tab ───────────────────────────────────────────────
+document.getElementById("btn-load-local").addEventListener("click", async () => {
+  const listDiv = document.getElementById("local-servers-list");
+  const pathInfo = document.getElementById("config-path-info");
+  listDiv.innerHTML = '<div class="loading">Loading...</div>';
+
+  try {
+    const result = await api("GET", "/api/local-servers");
+    if (result.error) {
+      listDiv.innerHTML = `<div class="error">${escapeHtml(result.error)}</div>`;
+      return;
+    }
+    pathInfo.textContent = `Config: ${result.configPath}`;
+
+    if (result.servers.length === 0) {
+      listDiv.innerHTML = '<div class="info">No servers found in local config.</div>';
+      return;
+    }
+
+    listDiv.innerHTML = result.servers.map((s, i) => `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">${escapeHtml(s.name)}</span>
+          <span class="badge">${escapeHtml(s.typeName)}</span>
+        </div>
+        <div class="server-meta" style="margin-bottom:8px">
+          ${s.hostName ? `Host: ${escapeHtml(s.hostName)} &middot; ` : ""}Index: ${i}
+        </div>
+        ${s.vpnKey ? `
+        <div class="key-display" onclick="copyText('${escapeHtml(s.vpnKey).replace(/'/g, "\\'")}')" title="Click to copy vpn:// key">
+          ${escapeHtml(s.vpnKey)}
+        </div>` : '<div class="info">Cannot generate key for this server type</div>'}
+        <div class="btn-group">
+          <button class="btn small" onclick="editLocalServer(${i})">Edit &amp; Re-encode</button>
+          <button class="btn small" onclick="copyText('${escapeHtml(JSON.stringify(s.json, null, 2)).replace(/'/g, "\\'")}')">Copy JSON</button>
+        </div>
+      </div>
+    `).join("");
+  } catch (e) {
+    listDiv.innerHTML = `<div class="error">${escapeHtml(e.message)}</div>`;
+  }
+});
+
+// ─── Edit local server → opens in Decode tab ─────────────────────────
+let localServersCache = [];
+async function editLocalServer(index) {
+  if (localServersCache.length === 0) {
+    const result = await api("GET", "/api/local-servers");
+    if (result.error) return;
+    localServersCache = result.servers;
+  }
+  const server = localServersCache[index];
+  if (!server) return;
+
+  // Switch to decode tab
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+  document.querySelector('[data-tab="decode"]').classList.add("active");
+  document.getElementById("tab-decode").classList.add("active");
+
+  // Fill and render
+  const jsonStr = JSON.stringify(server.json, null, 2);
+  document.getElementById("key-input").value = jsonStr;
+  const resultDiv = document.getElementById("decode-result");
+  resultDiv.innerHTML = renderDecoded({
+    type: "local",
+    json: server.json,
+    reEncoded: server.vpnKey,
+    configType: server.type,
+    configTypeName: server.typeName,
+  });
+}
+
+// ─── Encode tab ──────────────────────────────────────────────────────
+document.getElementById("btn-encode").addEventListener("click", async () => {
+  const input = document.getElementById("encode-json").value.trim();
+  const resultDiv = document.getElementById("encode-result");
+  if (!input) { resultDiv.innerHTML = '<div class="error">Paste JSON config</div>'; return; }
+
+  let json;
+  try { json = JSON.parse(input); } catch (e) {
+    resultDiv.innerHTML = `<div class="error">Invalid JSON: ${escapeHtml(e.message)}</div>`;
+    return;
+  }
+
+  const result = await api("POST", "/api/encode", { json });
+  if (result.error) { resultDiv.innerHTML = `<div class="error">${escapeHtml(result.error)}</div>`; return; }
+
+  resultDiv.innerHTML = `
+    <div class="success">
+      <div style="margin-bottom:6px">Encoded vpn:// key:</div>
+      <div class="key-display" onclick="copyText('${escapeHtml(result.key).replace(/'/g, "\\'")}')" title="Click to copy">
+        ${escapeHtml(result.key)}
+      </div>
+    </div>`;
+});
+
+document.getElementById("btn-clear-encode").addEventListener("click", () => {
+  document.getElementById("encode-json").value = "";
+  document.getElementById("encode-result").innerHTML = "";
+});
+
+// ─── Live JSON validation in editor ──────────────────────────────────
+document.addEventListener("input", (e) => {
+  if (e.target.id === "edit-json") {
+    const statusEl = document.getElementById("json-status");
+    if (!statusEl) return;
+    try {
+      JSON.parse(e.target.value);
+      statusEl.textContent = "Valid JSON";
+      statusEl.className = "json-status valid";
+    } catch (err) {
+      statusEl.textContent = "Invalid JSON";
+      statusEl.className = "json-status invalid";
+    }
+  }
+});
+
+function escapeHtml(str) {
+  const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(str).replace(/[&<>"']/g, c => map[c]);
+}
+</script>
+</body>
+</html>
